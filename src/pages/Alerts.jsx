@@ -25,9 +25,15 @@ function Alerts() {
         setLoading(true)
         setError('')
 
-        const response = await axios.get(
-          'http://localhost:5000/api/ai-detections'
-        )
+      const response = await axios.get(
+  `http://localhost:5000/api/ai-detections?t=${Date.now()}`,
+  {
+    headers: {
+      'Cache-Control': 'no-cache',
+      Pragma: 'no-cache',
+    },
+  }
+)
 
         const detections = response.data.data || response.data
 
