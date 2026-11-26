@@ -18,7 +18,11 @@ function AlertCard({ alert }) {
   return (
     <button
       type="button"
-      onClick={() => navigate('/incident-details')}
+   onClick={() =>
+  navigate('/incident-details', {
+    state: { detectionId: alert._id },
+  })
+}
       className="w-full rounded-xl border border-slate-800 bg-slate-900 p-5 text-left transition hover:border-slate-700 hover:bg-slate-900/80"
     >
       <div className="flex items-start gap-4">

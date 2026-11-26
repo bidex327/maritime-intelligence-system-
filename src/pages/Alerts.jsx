@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+
+import { useEffect, useMemo, useState } from 'react'
+import axios from 'axios'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,57 +11,54 @@ import {
 import AlertFilters from '../components/alerts/AlertFilter'
 import AlertList from '../components/alerts/AlertList'
 
-const alerts = [
-  {
-    id: 1,
-    title: 'Unknown Vessel Detected',
-    description:
-      'AI detection identified a vessel operating without a matching AIS identity.',
-    severity: 'High',
-    status: 'Unreviewed',
-    location: 'Offshore Zone A',
-    time: '2 min ago',
-    confidence: 94,
-  },
-  {
-    id: 2,
-    title: 'AIS Signal Lost',
-    description:
-      'A previously tracked vessel stopped transmitting AIS information.',
-    severity: 'Medium',
-    status: 'Under Review',
-    location: 'Surveillance Zone B',
-    time: '8 min ago',
-    confidence: 87,
-  },
-  {
-    id: 3,
-    title: 'Route Deviation Detected',
-    description:
-      'Vessel movement differs significantly from its expected route.',
-    severity: 'Medium',
-    status: 'Unreviewed',
-    location: 'Offshore Zone C',
-    time: '15 min ago',
-    confidence: 81,
-  },
-  {
-    id: 4,
-    title: 'Unusual Vessel Activity',
-    description:
-      'Movement pattern indicates extended activity within a monitored zone.',
-    severity: 'Low',
-    status: 'False Positive',
-    location: 'Surveillance Zone A',
-    time: '24 min ago',
-    confidence: 72,
-  },
-]
-
 function Alerts() {
+  const [alerts, setAlerts] = useState([])
   const [search, setSearch] = useState('')
   const [severity, setSeverity] = useState('all')
   const [status, setStatus] = useState('all')
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    const fetchAlerts = async () => {
+      try {
+        setLoading(true)
+        setError('')
+
+        const response = await axios.get(
+          'http://localhost:5000/api/ai-detections'
+        )
+
+        const detections = response.data.data || response.data
+
+        const formattedAlerts = detections.map((detection) => ({
+          ...detection,
+          id: detection._id,
+          title: `${detection.detectionType} Detected`,
+          description: `AI detected a ${detection.detectionType} from ${detection.source}.`,
+          severity:
+            detection.confidence >= 0.85
+              ? 'High'
+              : detection.confidence >= 0.7
+                ? 'Medium'
+                : 'Low',
+          status: detection.verificationStatus || 'Unreviewed',
+          location: `${detection.position.latitude}, ${detection.position.longitude}`,
+          time: new Date(detection.detectedAt).toLocaleString(),
+          confidence: Math.round(detection.confidence * 100),
+        }))
+
+        setAlerts(formattedAlerts)
+      } catch (err) {
+        console.error('Error fetching AI detections:', err)
+        setError('Unable to load detections. Check that your backend is running.')
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchAlerts()
+  }, [])
 
   const filteredAlerts = useMemo(() => {
     return alerts.filter((alert) => {
@@ -78,7 +77,7 @@ function Alerts() {
 
       return matchesSearch && matchesSeverity && matchesStatus
     })
-  }, [search, severity, status])
+  }, [alerts, search, severity, status])
 
   const highCount = alerts.filter(
     (alert) => alert.severity === 'High'
@@ -119,72 +118,89 @@ function Alerts() {
         </div>
       </div>
 
-      {/* Alert Summary */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryCard
-          label="Total Alerts"
-          value={alerts.length}
-          icon={AlertTriangle}
-          description="Current alert records"
-        />
+      {/* Loading and Error */}
+      {loading && (
+        <p className="text-sm text-slate-400">
+          Loading AI detections...
+        </p>
+      )}
 
-        <SummaryCard
-          label="High Severity"
-          value={highCount}
-          icon={ShieldAlert}
-          description="Require priority review"
-          valueClass="text-red-400"
-        />
+      {error && (
+        <p className="rounded-lg border border-red-500/20 bg-red-500/10 p-3 text-sm text-red-400">
+          {error}
+        </p>
+      )}
 
-        <SummaryCard
-          label="Unreviewed"
-          value={unreviewedCount}
-          icon={Clock3}
-          description="Awaiting analyst review"
-          valueClass="text-amber-400"
-        />
+      {!loading && !error && (
+        <>
+          {/* Alert Summary */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <SummaryCard
+              label="Total Alerts"
+              value={alerts.length}
+              icon={AlertTriangle}
+              description="Current alert records"
+            />
 
-        <SummaryCard
-          label="Confirmed"
-          value={confirmedCount}
-          icon={CheckCircle2}
-          description="Analyst verified incidents"
-          valueClass="text-emerald-400"
-        />
-      </div>
+            <SummaryCard
+              label="High Severity"
+              value={highCount}
+              icon={ShieldAlert}
+              description="Require priority review"
+              valueClass="text-red-400"
+            />
 
-      {/* Filters */}
-      <AlertFilters
-        search={search}
-        setSearch={setSearch}
-        severity={severity}
-        setSeverity={setSeverity}
-        status={status}
-        setStatus={setStatus}
-      />
+            <SummaryCard
+              label="Unreviewed"
+              value={unreviewedCount}
+              icon={Clock3}
+              description="Awaiting analyst review"
+              valueClass="text-amber-400"
+            />
 
-      {/* Result Count */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-sm font-semibold text-white">
-            Active Alert Records
-          </h2>
+            <SummaryCard
+              label="Confirmed"
+              value={confirmedCount}
+              icon={CheckCircle2}
+              description="Analyst verified incidents"
+              valueClass="text-emerald-400"
+            />
+          </div>
 
-          <p className="mt-1 text-xs text-slate-500">
-            {filteredAlerts.length} of {alerts.length} alerts displayed
-          </p>
-        </div>
+          {/* Filters */}
+          <AlertFilters
+            search={search}
+            setSearch={setSearch}
+            severity={severity}
+            setSeverity={setSeverity}
+            status={status}
+            setStatus={setStatus}
+          />
 
-        <span className="w-fit rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-[10px] uppercase tracking-wider text-slate-500">
-          Live Queue
-        </span>
-      </div>
+          {/* Result Count */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                Active Alert Records
+              </h2>
 
-      {/* Alert List */}
-      {filteredAlerts.length > 0 ? (
-        <AlertList alerts={filteredAlerts} />
-      ) : (
-        <EmptyState />
+              <p className="mt-1 text-xs text-slate-500">
+                {filteredAlerts.length} of {alerts.length} alerts displayed
+              </p>
+            </div>
+
+            <span className="w-fit rounded-full border border-slate-800 bg-slate-900 px-3 py-1 text-[10px] uppercase tracking-wider text-slate-500">
+              Live Queue
+            </span>
+          </div>
+
+          {/* Alert List */}
+          {filteredAlerts.length > 0 ? (
+            <AlertList alerts={filteredAlerts} />
+          ) : (
+            <EmptyState />
+          )}
+        </>
       )}
     </div>
   )
@@ -205,9 +221,7 @@ function SummaryCard({
             {label}
           </p>
 
-          <p
-            className={`mt-2 text-2xl font-semibold tracking-tight ${valueClass}`}
-          >
+          <p className={`mt-2 text-2xl font-semibold tracking-tight ${valueClass}`}>
             {value}
           </p>
         </div>
