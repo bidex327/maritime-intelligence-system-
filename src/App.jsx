@@ -19,7 +19,7 @@ function App() {
 
           <Route path="/analytics" element={<Analytics />} />
 
-          <Route path="/incident-details" element={<IncidentDetails />} />
+         <Route path="/incident-details/:id" element={<IncidentDetails />} />
 
           <Route path="/map" element={<Map />} />
 

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import axios from 'axios'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -6,23 +7,140 @@ import {
   Clock3,
   Crosshair,
   FileText,
-  GitMerge,
   MapPin,
-  Radio,
-  ShieldAlert,
   UserCheck,
   Video,
   XCircle,
 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
 
 function IncidentDetails() {
   const navigate = useNavigate()
+  const { id } = useParams()
 
-  const [status, setStatus] = useState('Unreviewed')
+  const [detection, setDetection] = useState(null)
+  const [analystName, setAnalystName] = useState('')
+  const [analystComment, setAnalystComment] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
-  const isConfirmed = status === 'Confirmed'
-  const isFalsePositive = status === 'False Positive'
+  // Fetch the selected AI detection
+  useEffect(() => {
+    const fetchDetection = async () => {
+      try {
+        setLoading(true)
+        setError('')
+
+        const response = await axios.get(
+          `${API_BASE_URL}/api/ai-detections/${id}`
+        )
+
+        const data = response.data.data || response.data
+
+        setDetection(data)
+        setAnalystName(data.reviewedBy || '')
+        setAnalystComment(data.analystComment || '')
+      } catch (err) {
+        setError(
+          err.response?.data?.message ||
+            'Unable to retrieve this AI detection.'
+        )
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    if (id) {
+      fetchDetection()
+    } else {
+      setError('No detection ID was provided.')
+      setLoading(false)
+    }
+  }, [id])
+
+  // Submit human verification to the backend
+  const handleReview = async (verificationStatus) => {
+    if (!analystName.trim()) {
+      setError('Please enter the analyst name before submitting your review.')
+      return
+    }
+
+    try {
+      setSaving(true)
+      setError('')
+
+      const response = await axios.patch(
+        `${API_BASE_URL}/api/ai-detections/${id}/review`,
+        {
+          verificationStatus,
+          reviewedBy: analystName.trim(),
+          analystComment: analystComment.trim(),
+        }
+      )
+
+      const updatedDetection = response.data.data || response.data
+
+      setDetection(updatedDetection)
+      setAnalystName(updatedDetection.reviewedBy || '')
+      setAnalystComment(updatedDetection.analystComment || '')
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+          'Unable to submit the analyst review. Please try again.'
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="py-12 text-center text-sm text-slate-400">
+        Loading detection details...
+      </div>
+    )
+  }
+
+  if (!detection) {
+    return (
+      <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-900 p-6">
+        <p className="text-sm text-red-400">
+          {error || 'Detection not found.'}
+        </p>
+
+        <button
+          type="button"
+          onClick={() => navigate('/alerts')}
+          className="flex items-center gap-2 text-sm text-slate-300 hover:text-white"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Alerts
+        </button>
+      </div>
+    )
+  }
+
+  const status = detection.verificationStatus || 'Unreviewed'
+  const confidence = `${Math.round((detection.confidence || 0) * 100)}%`
+  const detectedAt = detection.detectedAt
+    ? new Date(detection.detectedAt).toLocaleString()
+    : 'Not available'
+
+  const latitude = detection.position?.latitude
+  const longitude = detection.position?.longitude
+
+  const location =
+    latitude !== undefined && longitude !== undefined
+      ? `${latitude}, ${longitude}`
+      : 'Location unavailable'
+
+  const boundingBox = detection.boundingBox
+
+  const detectionTitle = `${capitalize(detection.detectionType)} Detected`
 
   return (
     <div className="space-y-6">
@@ -41,79 +159,83 @@ function IncidentDetails() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm text-emerald-400">
-                Incident Investigation
+                Detection Investigation
               </p>
 
               <span className="text-slate-700">/</span>
 
               <span className="font-mono text-[10px] uppercase tracking-wider text-slate-600">
-                INC-0001
+                {detection._id}
               </span>
             </div>
 
             <h1 className="mt-1 text-2xl font-semibold text-white">
-              Unknown Vessel Detected
+              {detectionTitle}
             </h1>
 
             <p className="mt-1 max-w-2xl text-sm leading-5 text-slate-500">
-              Review detection evidence, sensor correlation and vessel
-              information before making an analyst decision.
+              Review the AI detection information and record a human
+              verification decision.
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
-            <StatusBadge status={status} />
-            <SeverityBadge severity="High" />
-          </div>
+          <StatusBadge status={status} />
         </div>
       </div>
 
-      {/* Incident Summary */}
+      {/* Error Message */}
+      {error && (
+        <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">
+          {error}
+        </div>
+      )}
+
+      {/* Detection Summary */}
       <section className="rounded-xl border border-slate-800 bg-slate-900">
         <div className="flex items-center gap-3 border-b border-slate-800 p-5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-500/10">
-            <ShieldAlert className="h-4 w-4 text-red-400" />
+            <Crosshair className="h-4 w-4 text-red-400" />
           </div>
 
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-white">
-              Incident Summary
+              Detection Summary
             </h2>
 
             <p className="mt-1 text-xs text-slate-500">
-              Core information associated with this detection event.
+              Information retrieved directly from the AI detection record.
             </p>
           </div>
         </div>
 
         <div className="grid divide-y divide-slate-800 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
           <SummaryItem
-            label="Incident ID"
-            value="INC-0001"
+            label="Detection ID"
+            value={detection._id}
             mono
           />
 
           <SummaryItem
             label="Detected"
-            value="18:40:12"
+            value={detectedAt}
             icon={Clock3}
           />
 
           <SummaryItem
-            label="Location"
-            value="Offshore Zone A"
+            label="GPS Position"
+            value={location}
             icon={MapPin}
           />
 
           <SummaryItem
             label="AI Confidence"
-            value="94%"
+            value={confidence}
             valueClass="text-emerald-400"
           />
         </div>
       </section>
 
-      {/* Evidence */}
+      {/* Detection Evidence */}
       <section>
         <div className="mb-3">
           <h2 className="text-sm font-semibold text-white">
@@ -121,41 +243,38 @@ function IncidentDetails() {
           </h2>
 
           <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
-            Evidence collected from independent surveillance sources and
-            correlation analysis.
+            Available information recorded by the AI detection service.
           </p>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-3">
           <EvidenceCard
             icon={Video}
-            title="Drone Detection"
-            label="AI Observation"
-            description="Object detection identified a vessel within the monitored surveillance zone."
+            title="AI Detection"
+            label="Detection Class"
+            description={`The AI service identified this object as ${detection.detectionType}.`}
             status="Detected"
           />
 
           <EvidenceCard
-            icon={Radio}
-            title="AIS Correlation"
-            label="Sensor Correlation"
-            description="No matching AIS identity was found for the detected vessel at the observed position."
-            status="No Match"
-            statusClass="text-amber-400"
+            icon={Crosshair}
+            title="Detection Source"
+            label="Source"
+            description={`This detection was received from the ${detection.source || 'unknown'} source.`}
+            status={detection.source || 'Unknown'}
           />
 
           <EvidenceCard
-            icon={GitMerge}
-            title="Fusion Analysis"
-            label="Cross-Sensor Analysis"
-            description="Drone observation and AIS data indicate a vessel identity mismatch requiring analyst review."
-            status="Mismatch"
-            statusClass="text-red-400"
+            icon={MapPin}
+            title="GPS Position"
+            label="Recorded Location"
+            description={`Latitude: ${latitude ?? 'N/A'} | Longitude: ${longitude ?? 'N/A'}`}
+            status="Recorded"
           />
         </div>
       </section>
 
-      {/* Vessel Information */}
+      {/* Detection Information */}
       <section className="rounded-xl border border-slate-800 bg-slate-900">
         <div className="flex items-center gap-3 border-b border-slate-800 p-5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-slate-800">
@@ -164,25 +283,55 @@ function IncidentDetails() {
 
           <div className="min-w-0">
             <h2 className="text-sm font-semibold text-white">
-              Vessel Information
+              Detection Information
             </h2>
 
             <p className="mt-1 text-xs text-slate-500">
-              Identity and movement information associated with the detected
-              object.
+              Technical details available for this detection record.
             </p>
           </div>
         </div>
 
         <div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <InfoItem label="Vessel Name" value="Unknown" />
-          <InfoItem label="Vessel Type" value="Unknown" />
-          <InfoItem label="AIS Status" value="Not Detected" />
-          <InfoItem label="Movement" value="12.4 knots" />
-          <InfoItem label="Heading" value="184°" />
-          <InfoItem label="Zone" value="Offshore Zone A" />
-          <InfoItem label="Source" value="Drone + AIS" />
-          <InfoItem label="Detection Class" value="Vessel" />
+          <InfoItem
+            label="Detection Class"
+            value={detection.detectionType}
+          />
+
+          <InfoItem
+            label="Source"
+            value={detection.source || 'Unknown'}
+          />
+
+          <InfoItem
+            label="Confidence"
+            value={confidence}
+          />
+
+          <InfoItem
+            label="Verification Status"
+            value={status}
+          />
+
+          <InfoItem
+            label="Bounding Box X"
+            value={boundingBox?.x ?? 'N/A'}
+          />
+
+          <InfoItem
+            label="Bounding Box Y"
+            value={boundingBox?.y ?? 'N/A'}
+          />
+
+          <InfoItem
+            label="Bounding Box Width"
+            value={boundingBox?.width ?? 'N/A'}
+          />
+
+          <InfoItem
+            label="Bounding Box Height"
+            value={boundingBox?.height ?? 'N/A'}
+          />
         </div>
       </section>
 
@@ -200,82 +349,91 @@ function IncidentDetails() {
               </h2>
 
               <p className="mt-1 text-xs leading-5 text-slate-500">
-                Human verification is required before this incident is
-                confirmed.
+                A human analyst must review the AI detection.
               </p>
             </div>
           </div>
 
           <span className="flex w-fit shrink-0 items-center gap-1.5 text-[10px] uppercase tracking-wider text-amber-400">
             <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-            Human Verification Required
+            Human Verification
           </span>
         </div>
 
-        <div className="p-5">
-          {!isConfirmed && !isFalsePositive && (
-            <>
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-4">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+        <div className="space-y-4 p-5">
+          <div className="rounded-lg border border-slate-800 bg-slate-950 p-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
 
-                  <div>
-                    <p className="text-sm font-medium text-white">
-                      Automated systems have flagged this event.
-                    </p>
+              <div>
+                <p className="text-sm font-medium text-white">
+                  AI detection requires human assessment.
+                </p>
 
-                    <p className="mt-1 text-xs leading-5 text-slate-500">
-                      AI detection and sensor correlation provide supporting
-                      evidence, but the platform does not automatically
-                      determine whether the incident is confirmed.
-                    </p>
-                  </div>
-                </div>
+                <p className="mt-1 text-xs leading-5 text-slate-500">
+                  The AI confidence score is not a human confirmation.
+                  Review the available evidence before submitting a decision.
+                </p>
               </div>
+            </div>
+          </div>
 
-              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-end">
-                <button
-                  type="button"
-                  onClick={() => setStatus('False Positive')}
-                  className="flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm font-medium text-slate-300 transition hover:border-slate-600 hover:text-white"
-                >
-                  <XCircle className="h-4 w-4" />
-                  Mark False Positive
-                </button>
+          <div>
+            <label className="mb-2 block text-xs font-medium text-slate-400">
+              Analyst Name
+            </label>
 
-                <button
-                  type="button"
-                  onClick={() => setStatus('Confirmed')}
-                  className="flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-emerald-400"
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  Confirm Incident
-                </button>
-              </div>
-            </>
-          )}
-
-          {isConfirmed && (
-            <ReviewResult
-              icon={CheckCircle2}
-              title="Incident Confirmed"
-              description="The analyst has confirmed this incident based on the available detection and correlation evidence."
-              className="border-emerald-500/20 bg-emerald-500/5"
-              iconClass="text-emerald-400"
-              titleClass="text-emerald-300"
+            <input
+              type="text"
+              value={analystName}
+              onChange={(e) => setAnalystName(e.target.value)}
+              placeholder="Enter analyst name"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-500"
             />
+          </div>
+
+          <div>
+            <label className="mb-2 block text-xs font-medium text-slate-400">
+              Analyst Comment
+            </label>
+
+            <textarea
+              value={analystComment}
+              onChange={(e) => setAnalystComment(e.target.value)}
+              rows={3}
+              placeholder="Explain why you are confirming or dismissing this detection..."
+              className="w-full resize-y rounded-lg border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-emerald-500"
+            />
+          </div>
+
+          {detection.reviewedAt && (
+            <p className="text-xs text-slate-500">
+              Last reviewed by {detection.reviewedBy || 'Unknown analyst'} on{' '}
+              {new Date(detection.reviewedAt).toLocaleString()}.
+            </p>
           )}
 
-          {isFalsePositive && (
-            <ReviewResult
-              icon={XCircle}
-              title="Marked as False Positive"
-              description="The analyst has determined that the available evidence does not support this incident as a confirmed event."
-              className="border-slate-700 bg-slate-950"
-              iconClass="text-slate-400"
-              titleClass="text-white"
-            />
-          )}
+          <div className="flex flex-col gap-3 border-t border-slate-800 pt-4 sm:flex-row sm:justify-end">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleReview('False Positive')}
+              className="flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm font-medium text-slate-300 transition hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <XCircle className="h-4 w-4" />
+              {saving ? 'Saving...' : 'Mark False Positive'}
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleReview('Confirmed')}
+              className="flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              {saving ? 'Saving...' : 'Confirm Detection'}
+            </button>
+          </div>
         </div>
       </section>
 
@@ -289,14 +447,19 @@ function IncidentDetails() {
           </p>
 
           <p className="mt-1 text-xs leading-5 text-slate-600">
-            This demonstration uses simulated surveillance data. In the
-            production system, evidence would include timestamped drone
-            frames, AIS track history, geolocation and rule-engine results.
+            This page displays the information currently available in the AI
+            detection record. Additional evidence such as video frames, AIS
+            correlation and tracking history will appear when those data
+            sources are integrated.
           </p>
         </div>
       </div>
     </div>
   )
+}
+
+function capitalize(value = '') {
+  return value.charAt(0).toUpperCase() + value.slice(1)
 }
 
 function SummaryItem({
@@ -307,7 +470,7 @@ function SummaryItem({
   mono = false,
 }) {
   return (
-    <div className="p-4">
+    <div className="min-w-0 p-4">
       <p className="text-[10px] uppercase tracking-wider text-slate-600">
         {label}
       </p>
@@ -316,7 +479,7 @@ function SummaryItem({
         {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-slate-500" />}
 
         <p
-          className={`text-sm font-medium ${valueClass} ${
+          className={`break-all text-sm font-medium ${valueClass} ${
             mono ? 'font-mono' : ''
           }`}
         >
@@ -333,7 +496,6 @@ function EvidenceCard({
   label,
   description,
   status,
-  statusClass = 'text-emerald-400',
 }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 transition hover:border-slate-700">
@@ -342,9 +504,7 @@ function EvidenceCard({
           <Icon className="h-4 w-4 text-slate-300" />
         </div>
 
-        <span
-          className={`text-[9px] font-medium uppercase tracking-wider ${statusClass}`}
-        >
+        <span className="text-[9px] font-medium uppercase tracking-wider text-emerald-400">
           {status}
         </span>
       </div>
@@ -357,7 +517,7 @@ function EvidenceCard({
         {title}
       </h3>
 
-      <p className="mt-2 text-xs leading-5 text-slate-500">
+      <p className="mt-2 break-word text-xs leading-5 text-slate-500">
         {description}
       </p>
     </div>
@@ -366,12 +526,12 @@ function EvidenceCard({
 
 function InfoItem({ label, value }) {
   return (
-    <div>
+    <div className="min-w-0">
       <p className="text-[10px] uppercase tracking-wider text-slate-600">
         {label}
       </p>
 
-      <p className="mt-1 text-sm font-medium text-slate-300">
+      <p className="mt-1 break-all text-sm font-medium text-slate-300">
         {value}
       </p>
     </div>
@@ -380,55 +540,19 @@ function InfoItem({ label, value }) {
 
 function StatusBadge({ status }) {
   const styles = {
-    Unreviewed:
-      'border-amber-500/20 bg-amber-500/10 text-amber-400',
-    Confirmed:
-      'border-emerald-500/20 bg-emerald-500/10 text-emerald-400',
-    'False Positive':
-      'border-slate-700 bg-slate-800 text-slate-400',
+    Unreviewed: 'border-amber-500/20 bg-amber-500/10 text-amber-400',
+    Confirmed: 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400',
+    'False Positive': 'border-slate-700 bg-slate-800 text-slate-400',
   }
 
   return (
     <span
-      className={`rounded-full border px-2.5 py-1 text-[10px] font-medium ${styles[status]}`}
+      className={`rounded-full border px-2.5 py-1 text-[10px] font-medium ${
+        styles[status] || styles.Unreviewed
+      }`}
     >
       {status}
     </span>
-  )
-}
-
-function SeverityBadge({ severity }) {
-  return (
-    <span className="rounded-full border border-red-500/20 bg-red-500/10 px-2.5 py-1 text-[10px] font-medium text-red-400">
-      {severity} Severity
-    </span>
-  )
-}
-
-function ReviewResult({
-  icon: Icon,
-  title,
-  description,
-  className,
-  iconClass,
-  titleClass,
-}) {
-  return (
-    <div className={`rounded-lg border p-4 ${className}`}>
-      <div className="flex items-start gap-3">
-        <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconClass}`} />
-
-        <div>
-          <p className={`text-sm font-medium ${titleClass}`}>
-            {title}
-          </p>
-
-          <p className="mt-1 text-xs leading-5 text-slate-500">
-            {description}
-          </p>
-        </div>
-      </div>
-    </div>
   )
 }
 

@@ -39,7 +39,7 @@ function SurveillanceOverview() {
 
   return (
     <section className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
-      {/* Header */}
+      
       <div className="flex flex-col gap-4 border-b border-slate-800 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
