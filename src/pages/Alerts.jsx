@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
 import {
@@ -25,17 +24,19 @@ function Alerts() {
         setLoading(true)
         setError('')
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
-const response = await axios.get(
-  `${API_BASE_URL}/api/ai-detections?t=${Date.now()}`,
-  {
-    headers: {
-      'Cache-Control': 'no-cache',
-      Pragma: 'no-cache',
-    },
-  }
-)
+        const API_BASE_URL =
+          import.meta.env.VITE_API_BASE_URL ||
+          'http://localhost:5000'
+
+        const response = await axios.get(
+          `${API_BASE_URL}/api/ai-detections?t=${Date.now()}`,
+          {
+            headers: {
+              'Cache-Control': 'no-cache',
+              Pragma: 'no-cache',
+            },
+          }
+        )
 
         const detections = response.data.data || response.data
 
@@ -51,15 +52,23 @@ const response = await axios.get(
                 ? 'Medium'
                 : 'Low',
           status: detection.verificationStatus || 'Unreviewed',
-          location: `${detection.position.latitude}, ${detection.position.longitude}`,
-          time: new Date(detection.detectedAt).toLocaleString(),
-          confidence: Math.round(detection.confidence * 100),
+          location: detection.position
+            ? `${detection.position.latitude}, ${detection.position.longitude}`
+            : 'Location unavailable',
+          time: detection.detectedAt
+            ? new Date(detection.detectedAt).toLocaleString()
+            : 'Time unavailable',
+          confidence: Math.round(
+            (detection.confidence || 0) * 100
+          ),
         }))
 
         setAlerts(formattedAlerts)
       } catch (err) {
         console.error('Error fetching AI detections:', err)
-        setError('Unable to load detections. Check that your backend is running.')
+        setError(
+          'Unable to load detections. Check that your backend is running.'
+        )
       } finally {
         setLoading(false)
       }
@@ -95,8 +104,10 @@ const response = await axios.get(
     (alert) => alert.status === 'Unreviewed'
   ).length
 
-  const confirmedCount = alerts.filter(
-    (alert) => alert.status === 'Confirmed'
+  const reviewedCount = alerts.filter(
+    (alert) =>
+      alert.status === 'Confirmed' ||
+      alert.status === 'False Positive'
   ).length
 
   return (
@@ -167,10 +178,10 @@ const response = await axios.get(
             />
 
             <SummaryCard
-              label="Confirmed"
-              value={confirmedCount}
+              label="Reviewed"
+              value={reviewedCount}
               icon={CheckCircle2}
-              description="Analyst verified incidents"
+              description="Confirmed or false positive"
               valueClass="text-emerald-400"
             />
           </div>

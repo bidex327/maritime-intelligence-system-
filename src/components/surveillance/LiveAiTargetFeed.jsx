@@ -15,7 +15,7 @@ import {
   Trash2,
 } from 'lucide-react'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL
+const AI_API_BASE_URL = import.meta.env.VITE_AI_API_BASE_URL
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024
 const MAX_VIDEO_SIZE = 100 * 1024 * 1024
@@ -68,7 +68,7 @@ function LiveAITargetFeed({ onDetectionResult }) {
   const isNetworkSource =
     selectedSource === 'obs' || selectedSource === 'drone'
 
-  const baseUrl = API_BASE_URL?.replace(/\/$/, '')
+  const baseUrl = AI_API_BASE_URL?.replace(/\/$/, '')
 
   const videoFeedUrl = baseUrl ? `${baseUrl}/video` : ''
 
@@ -291,9 +291,9 @@ function LiveAITargetFeed({ onDetectionResult }) {
       return
     }
 
-    if (!API_BASE_URL) {
+    if (!AI_API_BASE_URL) {
       setError(
-        'API URL is missing. Check VITE_API_BASE_URL in your frontend environment settings.',
+        'API URL is missing. Check VITE_AI_API_BASE_URL in your frontend environment settings.',
       )
       return
     }
@@ -328,7 +328,7 @@ function LiveAITargetFeed({ onDetectionResult }) {
         await videoRef.current.play()
       }
 
-      const apiUrl = new URL(API_BASE_URL)
+      const apiUrl = new URL(AI_API_BASE_URL)
 
       apiUrl.protocol =
         apiUrl.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -438,7 +438,7 @@ function LiveAITargetFeed({ onDetectionResult }) {
 
   // Start OBS Studio or drone network stream.
   async function startNetworkSource() {
-    if (!API_BASE_URL) {
+    if (!AI_API_BASE_URL) {
       setError('API URL is missing. Check your frontend environment settings.')
       return
     }
@@ -677,7 +677,7 @@ function LiveAITargetFeed({ onDetectionResult }) {
       return
     }
 
-    if (!API_BASE_URL) {
+    if (!AI_API_BASE_URL) {
       setError('API URL is missing. Check your frontend environment settings.')
       return
     }

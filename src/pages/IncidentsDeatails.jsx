@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import axios from 'axios'
 import {
@@ -27,8 +28,8 @@ function IncidentDetails() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
 
-  // Fetch the selected AI detection
   useEffect(() => {
     const fetchDetection = async () => {
       try {
@@ -62,16 +63,37 @@ function IncidentDetails() {
     }
   }, [id])
 
-  // Submit human verification to the backend
+  // Submit human verification
   const handleReview = async (verificationStatus) => {
     if (!analystName.trim()) {
       setError('Please enter the analyst name before submitting your review.')
+      setSuccess('')
       return
+    }
+
+    const currentStatus =
+      detection?.verificationStatus || 'Unreviewed'
+
+    // Prevent submitting the same decision again
+    if (currentStatus === verificationStatus) {
+      setError(`This detection is already marked as ${verificationStatus}.`)
+      setSuccess('')
+      return
+    }
+
+    // Request confirmation when changing an existing review
+    if (currentStatus !== 'Unreviewed') {
+      const confirmed = window.confirm(
+        `This detection is currently marked "${currentStatus}". Are you sure you want to change it to "${verificationStatus}"?`
+      )
+
+      if (!confirmed) return
     }
 
     try {
       setSaving(true)
       setError('')
+      setSuccess('')
 
       const response = await axios.patch(
         `${API_BASE_URL}/api/ai-detections/${id}/review`,
@@ -87,6 +109,10 @@ function IncidentDetails() {
       setDetection(updatedDetection)
       setAnalystName(updatedDetection.reviewedBy || '')
       setAnalystComment(updatedDetection.analystComment || '')
+
+      setSuccess(
+        `Review successfully saved. Status: ${updatedDetection.verificationStatus}.`
+      )
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -126,6 +152,7 @@ function IncidentDetails() {
 
   const status = detection.verificationStatus || 'Unreviewed'
   const confidence = `${Math.round((detection.confidence || 0) * 100)}%`
+
   const detectedAt = detection.detectedAt
     ? new Date(detection.detectedAt).toLocaleString()
     : 'Not available'
@@ -183,10 +210,16 @@ function IncidentDetails() {
         </div>
       </div>
 
-      {/* Error Message */}
+      {/* Feedback Messages */}
       {error && (
         <div className="rounded-lg border border-red-500/20 bg-red-500/10 p-4 text-sm text-red-400">
           {error}
+        </div>
+      )}
+
+      {success && (
+        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-4 text-sm text-emerald-400">
+          {success}
         </div>
       )}
 
@@ -209,11 +242,7 @@ function IncidentDetails() {
         </div>
 
         <div className="grid divide-y divide-slate-800 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-          <SummaryItem
-            label="Detection ID"
-            value={detection._id}
-            mono
-          />
+          <SummaryItem label="Detection ID" value={detection._id} mono />
 
           <SummaryItem
             label="Detected"
@@ -281,7 +310,7 @@ function IncidentDetails() {
             <Crosshair className="h-4 w-4 text-slate-300" />
           </div>
 
-          <div className="min-w-0">
+          <div>
             <h2 className="text-sm font-semibold text-white">
               Detection Information
             </h2>
@@ -293,45 +322,14 @@ function IncidentDetails() {
         </div>
 
         <div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
-          <InfoItem
-            label="Detection Class"
-            value={detection.detectionType}
-          />
-
-          <InfoItem
-            label="Source"
-            value={detection.source || 'Unknown'}
-          />
-
-          <InfoItem
-            label="Confidence"
-            value={confidence}
-          />
-
-          <InfoItem
-            label="Verification Status"
-            value={status}
-          />
-
-          <InfoItem
-            label="Bounding Box X"
-            value={boundingBox?.x ?? 'N/A'}
-          />
-
-          <InfoItem
-            label="Bounding Box Y"
-            value={boundingBox?.y ?? 'N/A'}
-          />
-
-          <InfoItem
-            label="Bounding Box Width"
-            value={boundingBox?.width ?? 'N/A'}
-          />
-
-          <InfoItem
-            label="Bounding Box Height"
-            value={boundingBox?.height ?? 'N/A'}
-          />
+          <InfoItem label="Detection Class" value={detection.detectionType} />
+          <InfoItem label="Source" value={detection.source || 'Unknown'} />
+          <InfoItem label="Confidence" value={confidence} />
+          <InfoItem label="Verification Status" value={status} />
+          <InfoItem label="Bounding Box X" value={boundingBox?.x ?? 'N/A'} />
+          <InfoItem label="Bounding Box Y" value={boundingBox?.y ?? 'N/A'} />
+          <InfoItem label="Bounding Box Width" value={boundingBox?.width ?? 'N/A'} />
+          <InfoItem label="Bounding Box Height" value={boundingBox?.height ?? 'N/A'} />
         </div>
       </section>
 
@@ -343,7 +341,7 @@ function IncidentDetails() {
               <UserCheck className="h-4 w-4 text-emerald-400" />
             </div>
 
-            <div className="min-w-0">
+            <div>
               <h2 className="text-sm font-semibold text-white">
                 Analyst Review
               </h2>
@@ -413,25 +411,34 @@ function IncidentDetails() {
             </p>
           )}
 
+          {/* Review Buttons */}
           <div className="flex flex-col gap-3 border-t border-slate-800 pt-4 sm:flex-row sm:justify-end">
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || status === 'False Positive'}
               onClick={() => handleReview('False Positive')}
               className="flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-4 py-2.5 text-sm font-medium text-slate-300 transition hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               <XCircle className="h-4 w-4" />
-              {saving ? 'Saving...' : 'Mark False Positive'}
+              {saving
+                ? 'Saving...'
+                : status === 'False Positive'
+                  ? 'Already False Positive'
+                  : 'Mark False Positive'}
             </button>
 
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || status === 'Confirmed'}
               onClick={() => handleReview('Confirmed')}
               className="flex items-center justify-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <CheckCircle2 className="h-4 w-4" />
-              {saving ? 'Saving...' : 'Confirm Detection'}
+              {saving
+                ? 'Saving...'
+                : status === 'Confirmed'
+                  ? 'Already Confirmed'
+                  : 'Confirm Detection'}
             </button>
           </div>
         </div>
@@ -517,7 +524,7 @@ function EvidenceCard({
         {title}
       </h3>
 
-      <p className="mt-2 break-word text-xs leading-5 text-slate-500">
+      <p className="mt-2 break-words text-xs leading-5 text-slate-500">
         {description}
       </p>
     </div>
